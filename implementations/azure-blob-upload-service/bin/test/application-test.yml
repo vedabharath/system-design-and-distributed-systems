@@ -1,0 +1,26 @@
+spring:
+  application:
+    name: azure-blob-upload-service-test
+  main:
+    allow-bean-definition-overriding: true
+
+# Test profile configuration
+azure:
+  storage:
+    account-name: testaccount
+    connection-string: "DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=test;BlobEndpoint=http://127.0.0.1:10000/devstoreaccount1;"
+    containers:
+      orders: orders-test
+      payments: payments-test
+      notifications: notifications-test
+
+# Disable actuator in tests
+management:
+  endpoints:
+    enabled-by-default: false
+
+logging:
+  level:
+    root: WARN
+    com.systemdesign.blobupload: DEBUG
+

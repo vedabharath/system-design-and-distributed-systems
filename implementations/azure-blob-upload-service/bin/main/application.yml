@@ -1,0 +1,108 @@
+spring:
+  application:
+    name: azure-blob-upload-service
+  profiles:
+    active: ${SPRING_PROFILES_ACTIVE:dev}
+
+server:
+  port: 8080
+  shutdown: graceful
+
+# Azure Storage Configuration
+azure:
+  storage:
+    account-name: ${AZURE_STORAGE_ACCOUNT_NAME:devstorageaccount}
+    connection-string: ${AZURE_STORAGE_CONNECTION_STRING:}
+    endpoint: ${AZURE_STORAGE_ENDPOINT:https://${azure.storage.account-name}.blob.core.windows.net}
+    containers:
+      orders: orders
+      payments: payments
+      notifications: notifications
+
+# Upload Configuration
+upload:
+  async:
+    core-pool-size: 10
+    max-pool-size: 50
+    queue-capacity: 500
+    thread-name-prefix: async-upload-
+  retry:
+    max-attempts: 3
+    initial-interval: 1000
+    multiplier: 2.0
+    max-interval: 10000
+  batch:
+    size: 100
+    parallel-uploads: 10
+
+# Actuator Configuration
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+      base-path: /actuator
+  endpoint:
+    health:
+      show-details: always
+      probes:
+        enabled: true
+  health:
+    azure-storage:
+      enabled: true
+  metrics:
+    tags:
+      application: ${spring.application.name}
+    export:
+      prometheus:
+        enabled: true
+
+# Logging Configuration
+logging:
+  level:
+    root: INFO
+    com.systemdesign.blobupload: DEBUG
+    com.azure: WARN
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level %logger{36} - %msg%n"
+
+---
+# Development Profile
+spring:
+  config:
+    activate:
+      on-profile: dev
+
+azure:
+  storage:
+    # Using Azurite (Azure Storage Emulator) for local development
+    connection-string: "DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==;BlobEndpoint=http://127.0.0.1:10000/devstoreaccount1;"
+    use-managed-identity: false
+
+logging:
+  level:
+    com.systemdesign.blobupload: DEBUG
+
+---
+# Production Profile
+spring:
+  config:
+    activate:
+      on-profile: prod
+
+azure:
+  storage:
+    # In production, prefer Managed Identity over connection strings
+    use-managed-identity: true
+    # Connection string should be empty in prod when using Managed Identity
+    connection-string: ${AZURE_STORAGE_CONNECTION_STRING:}
+
+logging:
+  level:
+    root: WARN
+    com.systemdesign.blobupload: INFO
+
+upload:
+  retry:
+    max-attempts: 5
+
