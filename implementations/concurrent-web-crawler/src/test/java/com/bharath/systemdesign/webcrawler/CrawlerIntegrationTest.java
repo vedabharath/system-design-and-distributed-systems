@@ -1,0 +1,35 @@
+package com.bharath.systemdesign.webcrawler;
+import com.bharath.systemdesign.webcrawler.domain.*;
+import com.bharath.systemdesign.webcrawler.service.CrawlerService;
+import com.github.tomakehurst.wiremock.WireMockServer;
+import org.awaitility.Awaitility;
+import org.junit.jupiter.api.*;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import java.time.Duration;
+import java.util.List;
+import static com.github.tomakehurst.wiremock.client.WireMock.*;
+import static com.github.tomakehurst.wiremock.stubbing.Scenario.STARTED;
+import static org.assertj.core.api.Assertions.*;
+
+@SpringBootTest(webEnvironment=SpringBootTest.WebEnvironment.NONE)
+class CrawlerIntegrationTest {
+    private final CrawlerService crawler; WireMockServer server;
+    @Autowired CrawlerIntegrationTest(CrawlerService crawler){this.crawler=crawler;}
+    @BeforeEach void start(){server=new WireMockServer(0);server.start();}
+    @AfterEach void stop(){server.stop();}
+    @Test void crawlsCycleOnceAndCompletes(){html("/a","<a href='/b'>");html("/b","<a href='/c'>");html("/c","<a href='/a'>");var id=crawler.submit(request("/a",5,20,3)).jobId();var done=await(id);assertThat(done.status()).isEqualTo(CrawlStatus.COMPLETED);assertThat(done.scheduledUrls()).isEqualTo(3);server.verify(1,getRequestedFor(urlEqualTo("/a")));server.verify(1,getRequestedFor(urlEqualTo("/b")));server.verify(1,getRequestedFor(urlEqualTo("/c")));}
+    @Test void respectsDepthAndNormalizesDuplicateVariants(){html("/root","<a href='/one'><a href='/one#x'>");html("/one","<a href='/two'>");html("/two","<a href='/three'>");html("/three","done");var id=crawler.submit(request("/root",2,20,2)).jobId();await(id);server.verify(1,getRequestedFor(urlEqualTo("/one")));server.verify(1,getRequestedFor(urlEqualTo("/two")));server.verify(0,getRequestedFor(urlEqualTo("/three")));assertThat(crawler.results(id,0,10).totalElements()).isEqualTo(3);}
+    @Test void retriesTwiceThenSucceeds(){server.stubFor(get("/retry").inScenario("retry").whenScenarioStateIs(STARTED).willSetStateTo("second").willReturn(aResponse().withStatus(503)));server.stubFor(get("/retry").inScenario("retry").whenScenarioStateIs("second").willSetStateTo("third").willReturn(aResponse().withStatus(503)));server.stubFor(get("/retry").inScenario("retry").whenScenarioStateIs("third").willReturn(htmlResponse("<title>ok</title>")));var id=crawler.submit(request("/retry",0,5,1)).jobId();var done=await(id);assertThat(done.status()).isEqualTo(CrawlStatus.COMPLETED);assertThat(done.retriedUrls()).isEqualTo(2);assertThat(crawler.results(id,0,10).items().getFirst().attemptCount()).isEqualTo(3);server.verify(3,getRequestedFor(urlEqualTo("/retry")));}
+    @Test void permanentClientFailureIsNotRetried(){server.stubFor(get("/missing").willReturn(aResponse().withStatus(404)));var id=crawler.submit(request("/missing",0,5,1)).jobId();var done=await(id);assertThat(done.status()).isEqualTo(CrawlStatus.PARTIALLY_COMPLETED);assertThat(done.retriedUrls()).isZero();assertThat(crawler.results(id,0,10).items().getFirst().errorCode()).isEqualTo(CrawlErrorCode.HTTP_CLIENT_ERROR);server.verify(1,getRequestedFor(urlEqualTo("/missing")));}
+    @Test void queueSaturationProducesPartialCompletion(){StringBuilder links=new StringBuilder();for(int i=0;i<20;i++){links.append("<a href='/p").append(i).append("'>");html("/p"+i,"ok");}html("/many",links.toString());CrawlRequest base=request("/many",1,100,1);CrawlRequest tiny=copy(base,base.maxRetries(),1,base.requestTimeoutSeconds());var id=crawler.submit(tiny).jobId();var done=await(id);assertThat(done.status()).isEqualTo(CrawlStatus.PARTIALLY_COMPLETED);assertThat(done.partialCompletionReason()).isEqualTo(PartialCompletionReason.QUEUE_CAPACITY_REACHED);}
+    @Test void inFlightDiscoveryPreventsEarlyCompletion(){server.stubFor(get("/slow-root").willReturn(htmlResponse("<a href='/child'>").withFixedDelay(200)));html("/child","child");var id=crawler.submit(request("/slow-root",1,5,2)).jobId();var done=await(id);assertThat(done.status()).isEqualTo(CrawlStatus.COMPLETED);assertThat(done.completedUrls()).isEqualTo(2);server.verify(1,getRequestedFor(urlEqualTo("/child")));}
+    @Test void cancellationWinsAndPreservesCancelledState(){server.stubFor(get("/slow").willReturn(htmlResponse("<a href='/later'>").withFixedDelay(2000)));html("/later","later");var id=crawler.submit(request("/slow",2,10,2)).jobId();Awaitility.await().atMost(Duration.ofSeconds(2)).untilAsserted(()->assertThat(crawler.status(id).inFlightTasks()).isPositive());var cancelled=crawler.cancel(id);assertThat(cancelled.status()).isEqualTo(CrawlStatus.CANCELLED);Awaitility.await().during(Duration.ofMillis(300)).atMost(Duration.ofSeconds(1)).untilAsserted(()->assertThat(crawler.status(id).status()).isEqualTo(CrawlStatus.CANCELLED));server.verify(0,getRequestedFor(urlEqualTo("/later")));}
+    @Test void timeoutIsRetriedThenEndsPartial(){server.stubFor(get("/timeout").willReturn(htmlResponse("late").withFixedDelay(1500)));CrawlRequest base=request("/timeout",0,2,1);CrawlRequest q=copy(base,1,base.queueCapacity(),1);var id=crawler.submit(q).jobId();var done=await(id);assertThat(done.status()).isEqualTo(CrawlStatus.PARTIALLY_COMPLETED);assertThat(done.retriedUrls()).isEqualTo(1);assertThat(crawler.results(id,0,10).items().getFirst().errorCode()).isEqualTo(CrawlErrorCode.HTTP_TIMEOUT);server.verify(2,getRequestedFor(urlEqualTo("/timeout")));}
+    private CrawlJobSnapshot await(java.util.UUID id){Awaitility.await().atMost(Duration.ofSeconds(12)).pollInterval(Duration.ofMillis(20)).until(()->terminal(crawler.status(id).status()));return crawler.status(id);}
+    private boolean terminal(CrawlStatus s){return s==CrawlStatus.COMPLETED||s==CrawlStatus.PARTIALLY_COMPLETED||s==CrawlStatus.FAILED||s==CrawlStatus.CANCELLED;}
+    private void html(String path,String body){server.stubFor(get(path).willReturn(htmlResponse(body)));}
+    private static com.github.tomakehurst.wiremock.client.ResponseDefinitionBuilder htmlResponse(String body){return aResponse().withStatus(200).withHeader("Content-Type","text/html").withBody(body);}
+    private CrawlRequest request(String path,int depth,int pages,int workers){CrawlRequest q=TestRequests.request(server.baseUrl()+path,depth,pages,workers);return new CrawlRequest(q.seedUrls(),q.maxDepth(),q.maxPages(),q.workerCount(),List.of("localhost"),q.extractImages(),q.followRedirects(),q.requestTimeoutSeconds(),q.maxRetries(),q.queueCapacity(),q.requestsPerSecondPerDomain(),q.maxConcurrentRequestsPerDomain(),q.maxResponseBytes(),q.retryInitialDelayMillis(),q.retryMaxDelayMillis(),q.retryJitterEnabled());}
+    private CrawlRequest copy(CrawlRequest q,int retries,int queue,int timeout){return new CrawlRequest(q.seedUrls(),q.maxDepth(),q.maxPages(),q.workerCount(),q.allowedDomains(),q.extractImages(),q.followRedirects(),timeout,retries,queue,q.requestsPerSecondPerDomain(),q.maxConcurrentRequestsPerDomain(),q.maxResponseBytes(),q.retryInitialDelayMillis(),q.retryMaxDelayMillis(),q.retryJitterEnabled());}
+}

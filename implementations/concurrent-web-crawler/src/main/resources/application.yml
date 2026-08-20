@@ -1,0 +1,17 @@
+server:
+  port: 8080
+spring:
+  application:
+    name: concurrent-web-crawler
+crawler:
+  limits:
+    max-worker-count: 64
+    max-depth: 20
+    max-pages: 100000
+    max-queue-capacity: 100000
+    max-request-timeout-seconds: 120
+    max-response-bytes: 52428800
+  defaults:
+    user-agent: SVBP-Interview-Crawler/1.0
+    queue-offer-timeout-millis: 25
+    worker-poll-millis: 100
