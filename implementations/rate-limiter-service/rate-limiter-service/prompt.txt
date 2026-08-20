@@ -1,0 +1,102 @@
+Build a production-grade distributed Rate Limiter service in Java (Spring Boot) using Redis.
+
+The system should demonstrate how large scale systems like API gateways enforce rate limits.
+
+Requirements:
+
+1. Implement Token Bucket algorithm as the primary rate limiting strategy.
+
+2. Architecture components:
+   - Spring Boot REST API for rate limit checks
+   - Redis for global distributed token storage
+   - Local in-memory cache for burst handling
+   - Redis Lua scripts for atomic token updates
+   - Configurable rate limits per API key or user ID
+
+3. API Endpoint:
+
+POST /rate-limit/check
+
+Request:
+{
+  "key": "user123",
+  "limit": 100,
+  "windowSeconds": 60
+}
+
+Response:
+{
+  "allowed": true,
+  "remainingTokens": 42,
+  "resetTime": 171000000
+}
+
+4. Implement the following components:
+
+RateLimiterController
+RateLimiterService
+TokenBucketAlgorithm
+RedisRateLimiterRepository
+LocalBurstCache
+RateLimitConfig
+RateLimitResponse
+
+5. Redis data model:
+
+Key:
+rate_limit:{apiKey}
+
+Value:
+{
+  tokens
+  last_refill_timestamp
+}
+
+6. Implement Redis Lua script to ensure atomic operations for:
+   - refill tokens
+   - decrement token
+   - return remaining tokens
+
+7. Simulate high concurrency using a load test runner.
+
+8. Add configuration for:
+
+application.yml
+
+rate-limit:
+  default-limit: 100
+  window-seconds: 60
+  burst-limit: 20
+
+9. Implement logging and metrics using Micrometer.
+
+10. Provide clear comments explaining:
+
+- Token refill logic
+- Distributed coordination
+- Why Redis is used
+- How race conditions are prevented
+
+11. Include a basic load test using multiple threads to simulate 1000 concurrent requests.
+
+12. Provide a clean project structure:
+
+rate-limiter
+ ├── controller
+ ├── service
+ ├── algorithm
+ ├── repository
+ ├── config
+ ├── model
+ ├── redis
+ └── loadtest
+
+13. Write unit tests for the token bucket logic.
+
+14. Provide a README explaining:
+
+- HLD architecture
+- Redis coordination
+- edge limiter vs global limiter
+- token bucket math
+- scaling strategy

@@ -1,0 +1,91 @@
+plugins {
+    id 'java'
+    id 'org.springframework.boot' version '3.2.4'
+    id 'io.spring.dependency-management' version '1.1.4'
+}
+
+group = 'com.systemdesign'
+version = '1.0.0-SNAPSHOT'
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_17
+    targetCompatibility = JavaVersion.VERSION_17
+}
+
+configurations {
+    compileOnly {
+        extendsFrom annotationProcessor
+    }
+}
+
+repositories {
+    mavenCentral()
+}
+
+ext {
+    set('azureSdkVersion', '1.2.22')
+    set('springRetryVersion', '2.0.5')
+}
+
+dependencies {
+    // Spring Boot Starters
+    implementation 'org.springframework.boot:spring-boot-starter-web'
+    implementation 'org.springframework.boot:spring-boot-starter-actuator'
+    implementation 'org.springframework.boot:spring-boot-starter-validation'
+    implementation 'org.springframework.boot:spring-boot-starter-aop'
+    
+    // Azure SDK for Blob Storage
+    implementation 'com.azure:azure-storage-blob:12.25.3'
+    implementation 'com.azure:azure-identity:1.11.4'
+    implementation "com.azure.spring:spring-cloud-azure-starter-storage-blob:${azureSdkVersion}"
+    
+    // Azure Queue Storage (Optional Enhancement)
+    implementation 'com.azure:azure-storage-queue:12.20.1'
+    
+    // Spring Retry for Exponential Backoff
+    implementation "org.springframework.retry:spring-retry:${springRetryVersion}"
+    
+    // Micrometer Metrics
+    implementation 'io.micrometer:micrometer-registry-prometheus'
+    implementation 'io.micrometer:micrometer-core'
+    
+    // Logging
+    implementation 'net.logstash.logback:logstash-logback-encoder:7.4'
+    
+    // JSON Processing
+    implementation 'com.fasterxml.jackson.core:jackson-databind'
+    implementation 'com.fasterxml.jackson.datatype:jackson-datatype-jsr310'
+    
+    // CSV Processing
+    implementation 'org.apache.commons:commons-csv:1.10.0'
+    
+    // Lombok
+    compileOnly 'org.projectlombok:lombok'
+    annotationProcessor 'org.projectlombok:lombok'
+    
+    // Configuration Processor
+    annotationProcessor 'org.springframework.boot:spring-boot-configuration-processor'
+    
+    // Testing
+    testImplementation 'org.springframework.boot:spring-boot-starter-test'
+    testImplementation 'org.mockito:mockito-core'
+    testImplementation 'org.testcontainers:testcontainers:1.19.7'
+    testImplementation 'org.testcontainers:junit-jupiter:1.19.7'
+}
+
+tasks.named('test') {
+    useJUnitPlatform()
+}
+
+// Custom task to run load tests
+tasks.register('loadTest', JavaExec) {
+    group = 'verification'
+    description = 'Run load tests for blob upload'
+    mainClass = 'com.systemdesign.blobupload.loadtest.LoadTestRunner'
+    classpath = sourceSets.main.runtimeClasspath
+}
+
+bootJar {
+    archiveFileName = 'azure-blob-upload-service.jar'
+}
+

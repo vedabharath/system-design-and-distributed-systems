@@ -2,7 +2,6 @@
 <project version="4">
   <component name="ProjectModuleManager">
     <modules>
-      <module fileurl="file://$PROJECT_DIR$/implementations/rate-limiter-service/rate-limiter-service/rate-limiter-service.iml" filepath="$PROJECT_DIR$/implementations/rate-limiter-service/rate-limiter-service/rate-limiter-service.iml" />
       <module fileurl="file://$PROJECT_DIR$/.idea/system-design-and-distributed-systems.iml" filepath="$PROJECT_DIR$/.idea/system-design-and-distributed-systems.iml" />
     </modules>
   </component>

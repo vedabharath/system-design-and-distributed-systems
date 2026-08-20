@@ -1,0 +1,68 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: rate-limiter-service
+
+  # Redis Configuration
+  # Redis is used as the distributed store for token bucket state.
+  # This enables multiple service instances to share rate limit state,
+  # ensuring consistent enforcement across a cluster.
+  data:
+    redis:
+      host: localhost
+      port: 6379
+      timeout: 2000ms
+      lettuce:
+        pool:
+          max-active: 50
+          max-idle: 10
+          min-idle: 5
+          max-wait: 1000ms
+
+# Rate Limiter Configuration
+rate-limit:
+  # Default number of tokens (requests) allowed per window
+  default-limit: 100
+  
+  # Time window in seconds for token refill
+  window-seconds: 60
+  
+  # Burst limit - extra tokens for handling traffic spikes
+  # These are stored in local cache for fast access
+  burst-limit: 20
+  
+  # Redis key prefix for rate limit data
+  key-prefix: "rate_limit:"
+  
+  # Enable local burst cache
+  burst-cache-enabled: true
+  
+  # Local cache TTL in seconds
+  burst-cache-ttl-seconds: 10
+
+# Actuator and Metrics Configuration
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus,metrics
+  endpoint:
+    health:
+      show-details: always
+  metrics:
+    tags:
+      application: ${spring.application.name}
+    export:
+      prometheus:
+        enabled: true
+
+# Logging Configuration
+logging:
+  level:
+    com.ratelimiter: DEBUG
+    org.springframework.data.redis: INFO
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level %logger{36} - %msg%n"
+
